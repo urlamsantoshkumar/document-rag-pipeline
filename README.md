@@ -4,6 +4,14 @@ Read PDF, DOCX (including tables), Markdown, and UTF-8 text files; summarize
 them and answer questions using retrieved excerpts with source citations.
 The default provider is local Ollama. OpenAI is optional.
 
+## Lumen web app
+
+The project also includes a React + TypeScript interface with a FastAPI backend,
+persistent documents and conversations, and source excerpts. See **[WEB_APP.md](WEB_APP.md)**
+for local setup, usage, architecture, and the prepared Docker/Kubernetes files.
+After building the frontend and installing `requirements-web.txt`, run
+`python run_web.py` and open http://127.0.0.1:8000. No live deployment is configured.
+
 ## Quick start
 
 Install Python 3.10 or newer and [Ollama](https://ollama.com/download).

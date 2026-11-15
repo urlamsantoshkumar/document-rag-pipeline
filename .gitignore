@@ -9,3 +9,10 @@ __pycache__/
 results/
 documents/*
 !documents/.gitkeep
+.tools/
+.data/
+web/node_modules/
+web/dist/
+web/*.tsbuildinfo
+*.log
+deploy.env

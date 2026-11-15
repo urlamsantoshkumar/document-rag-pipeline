@@ -1,0 +1,155 @@
+# Local/self-hosted Kubernetes template. No public ingress or paid LoadBalancer.
+# Create the lumen-database Secret before applying (see WEB_APP.md).
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: {name: lumen-documents, namespace: lumen}
+spec:
+  accessModes: [ReadWriteOnce]
+  resources: {requests: {storage: 5Gi}}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: {name: lumen-postgres, namespace: lumen}
+spec:
+  accessModes: [ReadWriteOnce]
+  resources: {requests: {storage: 5Gi}}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: {name: lumen-models, namespace: lumen}
+spec:
+  accessModes: [ReadWriteOnce]
+  resources: {requests: {storage: 10Gi}}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: database, namespace: lumen}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector: {matchLabels: {app: lumen-database}}
+  template:
+    metadata: {labels: {app: lumen-database}}
+    spec:
+      containers:
+        - name: postgres
+          image: postgres:17-alpine
+          ports: [{containerPort: 5432}]
+          env:
+            - {name: POSTGRES_USER, value: lumen}
+            - {name: POSTGRES_DB, value: lumen}
+            - name: POSTGRES_PASSWORD
+              valueFrom: {secretKeyRef: {name: lumen-database, key: password}}
+            - {name: PGDATA, value: /var/lib/postgresql/data/pgdata}
+          readinessProbe:
+            exec: {command: [pg_isready, -U, lumen, -d, lumen]}
+            initialDelaySeconds: 5
+            periodSeconds: 5
+          resources:
+            requests: {cpu: 100m, memory: 128Mi}
+            limits: {cpu: "1", memory: 512Mi}
+          volumeMounts: [{name: data, mountPath: /var/lib/postgresql/data}]
+      volumes: [{name: data, persistentVolumeClaim: {claimName: lumen-postgres}}]
+---
+apiVersion: v1
+kind: Service
+metadata: {name: database, namespace: lumen}
+spec:
+  selector: {app: lumen-database}
+  ports: [{port: 5432, targetPort: 5432}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: ollama, namespace: lumen}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector: {matchLabels: {app: lumen-ollama}}
+  template:
+    metadata: {labels: {app: lumen-ollama}}
+    spec:
+      containers:
+        - name: ollama
+          image: ollama/ollama:latest
+          ports: [{containerPort: 11434}]
+          readinessProbe:
+            httpGet: {path: /api/tags, port: 11434}
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          resources:
+            requests: {cpu: "1", memory: 2Gi}
+            limits: {cpu: "4", memory: 6Gi}
+          volumeMounts: [{name: models, mountPath: /root/.ollama}]
+      volumes: [{name: models, persistentVolumeClaim: {claimName: lumen-models}}]
+---
+apiVersion: v1
+kind: Service
+metadata: {name: ollama, namespace: lumen}
+spec:
+  selector: {app: lumen-ollama}
+  ports: [{port: 11434, targetPort: 11434}]
+---
+apiVersion: batch/v1
+kind: Job
+metadata: {name: download-models, namespace: lumen}
+spec:
+  backoffLimit: 3
+  activeDeadlineSeconds: 3600
+  template:
+    spec:
+      restartPolicy: OnFailure
+      containers:
+        - name: download
+          image: ollama/ollama:latest
+          env: [{name: OLLAMA_HOST, value: "http://ollama:11434"}]
+          command: [/bin/sh, -c]
+          args: ["until ollama list; do sleep 5; done; ollama pull llama3.2 && ollama pull nomic-embed-text"]
+          resources:
+            requests: {cpu: 100m, memory: 64Mi}
+            limits: {cpu: 500m, memory: 256Mi}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: lumen, namespace: lumen}
+spec:
+  # The in-process indexing queue requires exactly one API worker/replica.
+  replicas: 1
+  strategy: {type: Recreate}
+  selector: {matchLabels: {app: lumen}}
+  template:
+    metadata: {labels: {app: lumen}}
+    spec:
+      securityContext: {runAsUser: 10001, runAsGroup: 10001, fsGroup: 10001}
+      containers:
+        - name: app
+          image: lumen-rag:local
+          imagePullPolicy: IfNotPresent
+          ports: [{containerPort: 8000}]
+          env:
+            - {name: RAG_PROVIDER, value: ollama}
+            - {name: OLLAMA_BASE_URL, value: "http://ollama:11434"}
+            - {name: OLLAMA_CHAT_MODEL, value: llama3.2}
+            - {name: OLLAMA_EMBEDDING_MODEL, value: nomic-embed-text}
+            - {name: LUMEN_DATA_DIR, value: /app/data}
+            - name: DATABASE_URL
+              valueFrom: {secretKeyRef: {name: lumen-database, key: url}}
+          securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
+          startupProbe:
+            httpGet: {path: /api/health, port: 8000}
+            failureThreshold: 30
+            periodSeconds: 5
+          readinessProbe: {httpGet: {path: /api/health, port: 8000}, periodSeconds: 10}
+          livenessProbe: {httpGet: {path: /api/health, port: 8000}, periodSeconds: 30}
+          resources:
+            requests: {cpu: 250m, memory: 256Mi}
+            limits: {cpu: "2", memory: 1Gi}
+          volumeMounts: [{name: data, mountPath: /app/data}]
+      volumes: [{name: data, persistentVolumeClaim: {claimName: lumen-documents}}]
+---
+apiVersion: v1
+kind: Service
+metadata: {name: lumen, namespace: lumen}
+spec:
+  type: ClusterIP
+  selector: {app: lumen}
+  ports: [{port: 8000, targetPort: 8000}]

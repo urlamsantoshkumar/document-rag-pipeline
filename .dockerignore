@@ -1,0 +1,16 @@
+.env
+.env.*
+.git
+.tools
+.data
+.vscode
+__pycache__
+**/__pycache__
+*.pyc
+*.log
+documents
+results
+web/node_modules
+web/dist
+web/*.tsbuildinfo
+deploy.env

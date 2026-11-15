@@ -1,0 +1,59 @@
+name: lumen
+services:
+  app:
+    build: .
+    image: lumen-rag:local
+    ports:
+      - "127.0.0.1:8000:8000"
+    environment:
+      RAG_PROVIDER: ollama
+      OLLAMA_BASE_URL: http://ollama:11434
+      OLLAMA_CHAT_MODEL: llama3.2
+      OLLAMA_EMBEDDING_MODEL: nomic-embed-text
+      DATABASE_URL: postgresql+psycopg://lumen:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in your local .env}@database:5432/lumen
+      LUMEN_DATA_DIR: /app/data
+    volumes:
+      - documents:/app/data
+    depends_on:
+      database:
+        condition: service_healthy
+      models:
+        condition: service_completed_successfully
+    restart: unless-stopped
+  database:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: lumen
+      POSTGRES_DB: lumen
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in your local .env}
+    volumes:
+      - postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U lumen -d lumen"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+  ollama:
+    image: ollama/ollama:latest
+    volumes:
+      - models:/root/.ollama
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 10s
+      timeout: 5s
+      retries: 15
+    restart: unless-stopped
+  models:
+    image: ollama/ollama:latest
+    environment:
+      OLLAMA_HOST: http://ollama:11434
+    entrypoint: ["/bin/sh", "-c"]
+    command: ["ollama pull llama3.2 && ollama pull nomic-embed-text"]
+    depends_on:
+      ollama:
+        condition: service_healthy
+volumes:
+  documents:
+  postgres:
+  models:
