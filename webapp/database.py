@@ -2,7 +2,7 @@
 from datetime import datetime, timezone
 from uuid import uuid4
 
-from sqlalchemy import JSON, Column, ForeignKey, Integer, String, Text, create_engine, event
+from sqlalchemy import JSON, Column, ForeignKey, Integer, LargeBinary, String, Text, create_engine, event
 from sqlalchemy.orm import declarative_base, sessionmaker
 
 Base = declarative_base()
@@ -30,6 +30,13 @@ class Document(Base):
     embedding_key = Column(String(240), default="")
     error = Column(Text, default="")
     created_at = Column(String(40), default=now)
+
+
+class UploadContent(Base):
+    """Original uploads for hosts with an ephemeral filesystem; never sent in API responses."""
+    __tablename__ = "upload_contents"
+    document_id = Column(String(36), ForeignKey("documents.id", ondelete="CASCADE"), primary_key=True)
+    content = Column(LargeBinary, nullable=False)
 
 
 class Chunk(Base):
@@ -61,6 +68,9 @@ class Message(Base):
 
 
 def connect_database(url):
+    # Neon supplies a standard PostgreSQL URL; this project uses psycopg 3.
+    if url.startswith("postgresql://"):
+        url = url.replace("postgresql://", "postgresql+psycopg://", 1)
     engine = create_engine(url, connect_args={"check_same_thread": False, "timeout": 30} if url.startswith("sqlite") else {}, pool_pre_ping=True)
     if url.startswith("sqlite"):
         @event.listens_for(engine, "connect")

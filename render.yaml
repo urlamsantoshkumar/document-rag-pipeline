@@ -1,0 +1,30 @@
+# Free compute only. No Render database, disks, cron jobs or paid workers.
+services:
+  - type: web
+    name: lumen-document-rag
+    runtime: docker
+    plan: free
+    branch: main
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/health
+    numInstances: 1
+    autoDeployTrigger: "off"
+    envVars:
+      - key: RAG_PROVIDER
+        value: cloudflare
+      - key: LUMEN_PUBLIC_MODE
+        value: "true"
+      - key: LUMEN_ACCESS_USER
+        value: owner
+      - key: LUMEN_ACCESS_PASSWORD
+        generateValue: true
+      - key: DATABASE_URL
+        sync: false
+      - key: CLOUDFLARE_ACCOUNT_ID
+        sync: false
+      - key: CLOUDFLARE_API_TOKEN
+        sync: false
+      - key: CLOUDFLARE_CHAT_MODEL
+        value: "@cf/meta/llama-3.3-70b-instruct-fp8-fast"
+      - key: CLOUDFLARE_EMBEDDING_MODEL
+        value: "@cf/baai/bge-m3"

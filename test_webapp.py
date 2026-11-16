@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import func, select
 
 from webapp.app import Settings, create_app
-from webapp.database import Chunk
+from webapp.database import Chunk, UploadContent
 
 
 class FakeProvider:
@@ -78,6 +78,33 @@ class WebTests(unittest.TestCase):
         self.upload()
         response = self.client.post("/api/documents", files={"file": ("renamed.txt", b"Alpha particles are helium nuclei.")})
         self.assertEqual(response.status_code, 409)
+        self.assertEqual(len(list((self.settings.data_dir / "uploads").iterdir())), 1)
+
+    def test_cloud_upload_survives_missing_local_disk_and_cascades_on_delete(self):
+        self.settings.persist_uploads = True
+        doc = self.upload()
+        path = self.settings.data_dir / "uploads" / f"{doc['id']}.txt"
+        path.unlink()  # Model a free host discarding its local disk.
+        self.assertEqual(self.client.post(f"/api/documents/{doc['id']}/retry").status_code, 202)
+        deadline = time.monotonic() + 5
+        while time.monotonic() < deadline:
+            state = self.client.get("/api/documents").json()[0]
+            if state["status"] in {"ready", "failed"}:
+                break
+            time.sleep(.02)
+        self.assertEqual(state["status"], "ready", state)
+        self.assertEqual(path.read_bytes(), b"Alpha particles are helium nuclei.")
+        self.assertEqual(self.client.delete(f"/api/documents/{doc['id']}").status_code, 200)
+        with self.app.state.Session() as db:
+            self.assertEqual(db.scalar(select(func.count()).select_from(UploadContent)), 0)
+
+    def test_hosted_upload_limits_reject_files_without_orphans(self):
+        self.settings.max_documents = 1
+        self.upload()
+        self.assertEqual(self.client.post("/api/documents", files={"file": ("beta.txt", b"beta")}).status_code, 409)
+        self.settings.max_documents = 2
+        self.settings.max_total_upload_bytes = 1
+        self.assertEqual(self.client.post("/api/documents", files={"file": ("beta.txt", b"beta")}).status_code, 409)
         self.assertEqual(len(list((self.settings.data_dir / "uploads").iterdir())), 1)
 
     def test_overview_keeps_abstract_when_references_score_higher(self):

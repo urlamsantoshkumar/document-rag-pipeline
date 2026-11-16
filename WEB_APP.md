@@ -82,7 +82,7 @@ reuploading them. API model keys never appear in `/api/status`.
 ## Tests
 
 ```powershell
-python -m unittest test_webapp test_rag_pipeline -v
+python -m unittest test_access test_cloud test_webapp test_rag_pipeline -v
 cd web
 npm run build
 ```
@@ -155,8 +155,9 @@ package and operate the application; they do not provide free public compute or
 free GPUs. Public hosting options and limits will be checked when deployment is
 requested, without assuming that a free tier can run Llama.
 
-The current release is a **single-user local workspace**, without user accounts.
-It rejects cross-origin browser writes and keeps credentials server-side, but it
-must not be exposed directly to the public internet. Before live deployment,
-add authentication and user isolation, TLS, request/storage quotas, backups and
-a durable job queue as needed. No public ingress or hosting account is configured.
+The default remains a **single-user local workspace**. The optional cloud mode
+adds owner authentication, an explicit HTTPS browser origin, smaller resource
+limits and database-backed original uploads. See [CLOUD_DEPLOYMENT.md](CLOUD_DEPLOYMENT.md)
+for the Render Free / Neon Free / Cloudflare Workers AI setup. It needs connected
+accounts and live validation before publication. For a multi-user public product,
+add individual accounts, document isolation and a durable queue before scaling.

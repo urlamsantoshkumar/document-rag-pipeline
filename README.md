@@ -12,6 +12,11 @@ for local setup, usage, architecture, and the prepared Docker/Kubernetes files.
 After building the frontend and installing `requirements-web.txt`, run
 `python run_web.py` and open http://127.0.0.1:8000. No live deployment is configured.
 
+For the prepared free-tier cloud version with hosted Llama, see
+[CLOUD_DEPLOYMENT.md](CLOUD_DEPLOYMENT.md). It uses Render, Neon and Cloudflare
+Workers AI, with password protection and persistent uploads. Account setup and
+live validation are required before a deployment is complete.
+
 ## Quick start
 
 Install Python 3.10 or newer and [Ollama](https://ollama.com/download).
